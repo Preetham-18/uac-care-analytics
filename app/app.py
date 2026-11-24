@@ -1,4 +1,4 @@
-"""UAC Care System Analytics: dashboard (version 3, interactive)."""
+"""UAC Care System Analytics: dashboard (version 5, three themes)."""
 import sys
 from datetime import date
 from pathlib import Path
@@ -11,15 +11,19 @@ sys.path.insert(0, str(ROOT / "app"))
 import numpy as np
 import streamlit as st
 
-from src.charts import (backlog_chart, cbp_hhs_chart, cbp_share_chart, cumulative_chart,
-                        load_overview_chart, net_intake_chart)
+from src.charts import (backlog_chart, calendar_heatmap, cbp_hhs_chart, cbp_share_chart,
+                        cumulative_chart, net_intake_chart, story_chart, tank_diagram)
 from src.kpis import compute_kpis
 from src.metrics import list_flag_windows
 from src.pipeline import build_dataset
-from style import banner, inject_css, kpi_card
+from src.themes import THEMES
+from style import caption, footnote, inject_css, masthead, section, stats_strip
 
 st.set_page_config(page_title="UAC Care System Analytics", page_icon="📊", layout="wide")
-inject_css()
+
+if st.get_option("theme.base") != "light":
+    st.warning("The theme file was not found. Run the app from the project root and check that "
+               "`.streamlit/config.toml` exists there, then restart.")
 
 
 @st.cache_data
@@ -59,6 +63,9 @@ def set_range(start, end):
 
 # ---------- Sidebar ----------
 st.sidebar.header("Filters")
+theme = st.sidebar.radio("Theme", list(THEMES), key="theme")
+inject_css(theme)
+
 st.sidebar.caption("Quick select")
 st.session_state.setdefault("date_range", (first_day, last_day))
 left, right = st.sidebar.columns(2)
@@ -73,13 +80,12 @@ GRANULARITY = {"Daily": "D", "Weekly": "W", "Monthly": "M"}
 granularity_label = st.sidebar.radio("Time view", list(GRANULARITY), horizontal=True)
 granularity = GRANULARITY[granularity_label]
 
-st.sidebar.caption("Chart layers (Overview)")
-layers = st.sidebar.multiselect(
-    "Show on the load chart",
-    ["Daily line", "7-day average", "14-day average", "Strain and relief bands"],
-    default=["Daily line", "7-day average", "14-day average", "Strain and relief bands"],
-    help="The daily line and rolling averages appear in the Daily view only.",
-)
+with st.sidebar.expander("Chart options"):
+    show_daily = st.checkbox("Daily line", value=True)
+    show_14d = st.checkbox("14-day average", value=True)
+    show_7d = st.checkbox("7-day average", value=False)
+    show_bands = st.checkbox("Strain and relief bands", value=True)
+    st.caption("Daily line and rolling averages appear in the Daily view only.")
 
 if len(picked) != 2:
     st.info("Pick an end date to complete the range.")
@@ -91,113 +97,125 @@ if kpis["reports"] == 0 or np.isnan(kpis["reports"]):
     st.warning("There are no reported days in this range. Try a wider range.")
     st.stop()
 
-# ---------- Banner ----------
-banner(
-    "UAC Care System Analytics",
-    "How many children are in federal care, and is the system under strain?",
-    [
-        f"📅 {start:%d %b %Y} to {end:%d %b %Y}",
-        f"🗂 {int(kpis['reports'])} reported days",
-        f"👁 {granularity_label} view",
-        "Source: HHS daily reporting, CBP and HHS",
-    ],
-)
-
-tab_overview, tab_compare, tab_flow = st.tabs(
-    ["📊 Overview", "⚖️ CBP vs HHS", "🔄 Net intake and backlog"]
-)
 in_range = reported.loc[str(start):str(end)]
+load = in_range["total_system_load"].astype(float)
+first_val, last_val = load.iloc[0], load.iloc[-1]
+change = kpis["total_children_change"]
+peak_val, peak_date = load.max(), load.idxmax()
+strain_pct = in_range["strain_flag"].astype("float64").mean() * 100
+relief_pct = in_range["relief_flag"].astype("float64").mean() * 100
 
-# ---------- Tab 1: Overview ----------
-with tab_overview:
-    change = kpis["total_children_change"]
-    c1, c2, c3 = st.columns(3)
-    c1.markdown(
-        kpi_card("🧒", "Total children under care", f"{kpis['total_children_under_care']:,.0f}",
-                 f"{change:+,.0f} over the range", "alert" if change > 0 else "good"),
-        unsafe_allow_html=True)
-    c2.markdown(
-        kpi_card("⚖️", "Net intake pressure", f"{kpis['net_intake_pressure']:+,.1f}",
-                 "children per reported day · flow-based"),
-        unsafe_allow_html=True)
-    c3.markdown(
-        kpi_card("📈", "Care load volatility index", f"{kpis['volatility_index']:.2f} %",
-                 "average 14-day swing around the average"),
-        unsafe_allow_html=True)
+# ---------- Masthead: the headline states the finding ----------
+if len(load) == 1:
+    headline = f"{last_val:,.0f} children in federal care on {load.index[0]:%d %b %Y}"
+    standfirst = "Only one reported day falls in this range. Pick a wider range to see a trend."
+else:
+    verb = "fell" if change < 0 else ("rose" if change > 0 else "held steady")
+    headline = (f"Children in federal care {verb} from {first_val:,.0f} to {last_val:,.0f}"
+                if change != 0 else f"Children in federal care held steady at {last_val:,.0f}")
+    pct = f" ({abs(change) / first_val * 100:.0f}%)" if first_val > 0 and change != 0 else ""
+    if strain_pct and relief_pct:
+        share_sentence = (f" {strain_pct:.0f}% of reported days fall in a sustained strain window "
+                          f"and {relief_pct:.0f}% in a sustained relief window.")
+    elif strain_pct:
+        share_sentence = f" {strain_pct:.0f}% of reported days fall in a sustained strain window."
+    elif relief_pct:
+        share_sentence = f" {relief_pct:.0f}% of reported days fall in a sustained relief window."
+    else:
+        share_sentence = ""
+    standfirst = (
+        f"Between {start:%d %b %Y} and {end:%d %b %Y}, the number of children in CBP custody and "
+        f"HHS care {verb if change != 0 else 'did not change'}"
+        + (f" by {abs(change):,.0f}{pct}." if change != 0 else ".")
+        + f" The highest point was {peak_val:,.0f}, on {peak_date:%d %b %Y}."
+        + share_sentence
+    )
+masthead("UAC care system analytics · CBP and HHS", headline, standfirst)
 
-    c4, c5, c6 = st.columns(3)
-    c4.markdown(
-        kpi_card("📦", "Backlog accumulation rate", f"{kpis['backlog_accumulation_rate']:+,.1f}",
-                 "children per calendar day · flow-based"),
-        unsafe_allow_html=True)
-    c5.markdown(
-        kpi_card("🔁", "Discharge offset ratio", f"{kpis['discharge_offset_ratio']:.2f}",
-                 "discharges per child transferred in · flow-based"),
-        unsafe_allow_html=True)
-    c6.markdown(
-        kpi_card("⏳", "Reports in sustained backlog", f"{kpis['backlog_report_share_pct']:.1f} %",
-                 "5+ reports in a row with more in than out"),
-        unsafe_allow_html=True)
+# ---------- The numbers, as a strip ----------
+stats_strip([
+    ("Children under care", f"{kpis['total_children_under_care']:,.0f}",
+     f"on {end:%d %b %Y}, {change:+,.0f} since {start:%d %b %Y}"),
+    ("Net intake pressure †", f"{kpis['net_intake_pressure']:+,.1f}",
+     "children per reported day: transfers in minus discharges"),
+    ("Volatility index", f"{kpis['volatility_index']:.2f}%",
+     "average 14-day swing around the average"),
+    ("Backlog rate †", f"{kpis['backlog_accumulation_rate']:+,.1f}",
+     "children per calendar day"),
+    ("Discharge offset †", f"{kpis['discharge_offset_ratio']:.2f}",
+     "children discharged per child transferred in"),
+], theme)
+footnote("† Flow-based: built from transfers and discharges. In 2023 these did not match the real "
+         "change in headcount, and the data does not explain why. Read them next to the first number.")
 
-    st.plotly_chart(
-        load_overview_chart(
-            df, start, end, granularity=granularity,
-            show_daily="Daily line" in layers,
-            show_7d="7-day average" in layers,
-            show_14d="14-day average" in layers,
-            show_windows="Strain and relief bands" in layers),
-        width="stretch")
-    st.markdown(
-        '<div class="section-note">Red bands: sustained strain (14-day average in the top 25% of '
-        'its own history). Green bands: sustained relief (bottom 25%). These are relative to '
-        'these three years, not an official capacity limit.</div>',
-        unsafe_allow_html=True)
+# ---------- Section 1: the hero chart ----------
+section("The load on the system",
+        "Children in CBP custody plus children in HHS care. Shaded bands mark sustained strain "
+        "(the 14-day average stays in the top quarter of its own history) and sustained relief "
+        "(the bottom quarter).")
+st.plotly_chart(
+    story_chart(df, start, end, granularity=granularity, show_daily=show_daily,
+                show_7d=show_7d, show_14d=show_14d, show_windows=show_bands, theme=theme),
+    width="stretch")
 
-    with st.expander("How to read the cards"):
-        st.markdown(
-            """
-- **Total children under care**: CBP custody + HHS care on the last reported day of the range.
-- **Net intake pressure**: average (transfers into HHS - discharges) per reported day. Positive means more entering than leaving.
-- **Volatility index**: how far the load swings around its 14-day average (higher = less stable).
-- **Backlog accumulation rate**: total net intake divided by calendar days in the range.
-- **Discharge offset ratio**: discharges per child transferred in. Below 1 means discharges are not keeping up.
-- **Caution:** the cards marked *flow-based* did not match the real change in headcount during 2023,
-  and the data does not explain why. Read them next to the first card.
-            """
-        )
+# ---------- Section 2: the two tanks ----------
+section("Two tanks, three flows",
+        "Children arrive in CBP custody, move to HHS care, and leave to sponsors. "
+        "Each tank is drawn as full as it was on the last day of your range, compared with its own highest level.")
+st.plotly_chart(tank_diagram(df, start, end, theme=theme), width="stretch")
+caption("Arrow thickness shows the average number of children per reported day; the thickest "
+        "possible arrow equals the highest monthly average in the data. The three flows do not have to "
+        "balance, and in this dataset they do not fully explain changes in HHS care (see the notes below).")
 
-# ---------- Tab 2: CBP vs HHS ----------
+# ---------- Section 3: the calendar ----------
+section("Strain, week by week",
+        "Each tile is one reported day. Darker or brighter means more children in care. Blank tiles are "
+        "days with no report, mostly Fridays and Saturdays.")
+st.plotly_chart(calendar_heatmap(df, start, end, theme=theme), width="stretch")
+
+# ---------- Section 4: detail ----------
+section("More detail")
+tab_compare, tab_flow = st.tabs(["CBP and HHS", "Net intake and backlog"])
+
 with tab_compare:
     cbp = in_range["cbp_custody"].astype(float)
     hhs = in_range["hhs_care"].astype(float)
-    a, b, c = st.columns(3)
-    a.markdown(kpi_card("🏥", "Average HHS care", f"{hhs.mean():,.0f}", "children per reported day"),
-               unsafe_allow_html=True)
-    b.markdown(kpi_card("🛂", "Average CBP custody", f"{cbp.mean():,.0f}", "children per reported day"),
-               unsafe_allow_html=True)
-    c.markdown(kpi_card("🥧", "CBP share of all children", f"{cbp.sum() / (cbp.sum() + hhs.sum()) * 100:.1f} %",
-                        "HHS holds the rest"), unsafe_allow_html=True)
-    st.plotly_chart(cbp_hhs_chart(df, start, end, granularity=granularity), width="stretch")
-    st.plotly_chart(cbp_share_chart(df, start, end), width="stretch")
+    stats_strip([
+        ("Average HHS care", f"{hhs.mean():,.0f}", "children per reported day"),
+        ("Average CBP custody", f"{cbp.mean():,.0f}", "children per reported day"),
+        ("CBP share of all children", f"{cbp.sum() / (cbp.sum() + hhs.sum()) * 100:.1f}%",
+         "HHS holds the rest"),
+    ], theme)
+    st.plotly_chart(cbp_hhs_chart(df, start, end, granularity=granularity, theme=theme), width="stretch")
+    st.plotly_chart(cbp_share_chart(df, start, end, theme=theme), width="stretch")
 
-# ---------- Tab 3: Net intake and backlog ----------
 with tab_flow:
     net = in_range["net_daily_intake"].astype(float)
-    more_in_pct = (net > 0).mean() * 100
     care_backlog_pct = in_range["backlog_flag_care"].astype("float64").mean() * 100
-    d1, d2, d3 = st.columns(3)
-    d1.markdown(kpi_card("📥", "Reports with more in than out", f"{more_in_pct:.1f} %",
-                         "net intake above zero · flow-based"), unsafe_allow_html=True)
-    d2.markdown(kpi_card("⏳", "Sustained backlog (net intake)", f"{kpis['backlog_report_share_pct']:.1f} %",
-                         "5+ reports in a row with positive net intake"), unsafe_allow_html=True)
-    d3.markdown(kpi_card("🏥", "Sustained backlog (HHS care rising)", f"{care_backlog_pct:.1f} %",
-                         "5+ reports in a row where HHS care grew"), unsafe_allow_html=True)
+    stats_strip([
+        ("Reports with more in than out", f"{(net > 0).mean() * 100:.1f}%", "net intake above zero †"),
+        ("Sustained backlog, by net intake", f"{kpis['backlog_report_share_pct']:.1f}%",
+         "5+ reports in a row with positive net intake"),
+        ("Sustained backlog, by HHS care", f"{care_backlog_pct:.1f}%",
+         "5+ reports in a row where HHS care grew"),
+    ], theme)
+    st.plotly_chart(net_intake_chart(df, start, end, granularity=granularity, theme=theme), width="stretch")
+    st.plotly_chart(cumulative_chart(df, start, end, theme=theme), width="stretch")
+    caption("If the two lines drift apart, the transfers and discharges in the data do not explain the "
+            "change in HHS care. This happens strongly in 2023.")
+    st.plotly_chart(backlog_chart(df, start, end, theme=theme), width="stretch")
 
-    st.plotly_chart(net_intake_chart(df, start, end, granularity=granularity), width="stretch")
-    st.plotly_chart(cumulative_chart(df, start, end), width="stretch")
+# ---------- Method and limits ----------
+with st.expander("How to read this page, and its limits"):
     st.markdown(
-        '<div class="section-note">If the orange and blue lines drift apart, the transfers and '
-        'discharges in the data do not explain the change in HHS care. This happens strongly in '
-        '2023, and the data does not tell us why.</div>',
-        unsafe_allow_html=True)
-    st.plotly_chart(backlog_chart(df, start, end), width="stretch")
+        """
+- **Children under care**: CBP custody + HHS care on the last reported day of the range.
+- **Net intake pressure**: average (transfers into HHS - discharges) per reported day. Positive means more entering than leaving.
+- **Volatility index**: standard deviation divided by the mean of the 14-day window, in percent. A fast fall also raises it.
+- **Backlog accumulation**: total net intake divided by calendar days in the range.
+- **Discharge offset**: total discharged divided by total transferred in.
+- **Strain and relief** are relative to these three years (top and bottom quarter of the 14-day average). There is no official capacity figure in the data.
+- **Reporting** happens mostly Sunday to Thursday, so averages are per reported day, and flows on unreported days are unknown.
+- **Limitation**: in 2023, transfers minus discharges did not explain the rise in HHS care, and the dataset does not say why.
+        """
+    )

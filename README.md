@@ -86,3 +86,7 @@ before running the notebooks.
 - **Day 13:** Built the five KPIs (`src/kpis.py`): Total Children Under Care, Net Intake Pressure, Volatility Index, Backlog Accumulation Rate, Discharge Offset Ratio, for any date range, with tests (`notebooks/12_kpis.ipynb`)
 
 - **Day 14:** Streamlit dashboard v1 (`app/app.py`): date range selector, five KPI cards, and a first load chart. Added `src/pipeline.py` to build the full dataset in one call
+
+- **Day 15:** Redesigned the dashboard: custom theme, banner, styled KPI cards, three tabs, interactive Plotly charts with strain and relief bands (`app/style.py`, `src/charts.py`, `.streamlit/config.toml`)
+
+- **Day 16:** Interactive dashboard: quick-select date presets, Daily/Weekly/Monthly view, chart layer toggles, and a Net intake and backlog tab with a flows-vs-actual comparison

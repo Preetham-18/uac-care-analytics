@@ -1,92 +1,204 @@
 # UAC Care System Analytics
 
-A healthcare capacity analytics framework for monitoring the care system
-for Unaccompanied Alien Children (UAC) across CBP and HHS, built as part of
-an internship project with Unified Mentor.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-0B5C7A)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B)](https://streamlit.io/)
+[![Tests](https://img.shields.io/badge/tests-81%20passing-3E7F5B)](#tests)
+[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-## Problem
-Daily operational data exists, but there is no centralized framework to assess
-total care load, inflow vs outflow balance, capacity stress and relief periods,
-and long-term sustainability of care delivery.
+**A healthcare-capacity analytics framework for the care of unaccompanied children, tracking the load on CBP custody and HHS care from daily reporting, 2023 to 2025.**
+Built as Project 1 of the Unified Mentor data analytics internship.
 
-## Objectives
-- Quantify daily and cumulative care load across CBP and HHS
-- Identify periods of capacity strain and relief
-- Analyze the balance between intake, transfers, and discharges
+| | |
+|---|---|
+| **Live dashboard** | [YOUR-APP-NAME.streamlit.app](https://YOUR-APP-NAME.streamlit.app) *(replace with your deployed link)* |
+| **Research paper** | [reports/UAC_Care_Analytics_Research_Paper.pdf](reports/UAC_Care_Analytics_Research_Paper.pdf) |
+| **Executive summary** | [reports/UAC_Care_Analytics_Executive_Summary.pdf](reports/UAC_Care_Analytics_Executive_Summary.pdf) |
 
-## Dataset
-Daily reporting from **12 Jan 2023 to 21 Dec 2025**.
+![Dashboard, Editorial theme](docs/images/dashboard-editorial.png)
 
-| Original column | Clean name | Meaning |
+## The problem
+
+Both agencies publish daily counts, but nobody was looking at them *together, over time*. Without that, it is hard to answer four questions continuously:
+
+1. How many children are in the system right now (CBP custody + HHS care)?
+2. Is more inflow arriving than outflow leaving?
+3. When was the system under strain, and when did it get relief?
+4. Is the load sustainable?
+
+Picture two water tanks in a row. Children arrive in the first tank (CBP), move to the second (HHS), and leave to sponsors. If more flows in than out, the level rises. This project measures the level, the flows, and how long the pressure lasts.
+
+## Key findings
+
+- **Load peaked, then fell sharply.** Total children under care rose from 6,619 (Jan 2023) to **11,762 on 20 Dec 2023**, then fell to **2,502** by 21 Dec 2025, 79% below the peak.
+- **One long strain period.** Sustained strain ran from 8 Aug 2023 to 24 Jan 2024 (112 consecutive reports, 170 days, average load 10,297). Sustained relief began in Feb 2025.
+- **The system became steadier.** The median volatility index fell from 2.47% (2023) to 1.71% (2024) and 1.13% (2025).
+- **CBP is small but jumpy.** It holds about 2.5% of all children, yet its swings are about twice as large in relative terms as HHS.
+- **A data limitation.** Reported transfers and discharges do **not** explain the headcount in 2023 (headcount +4,664 while transfers minus discharges summed to -30,120). The dashboard shows the headcount next to flow-based indicators for this reason.
+- **Forecasting.** A rolling-origin backtest shows simple forecasts help about one week ahead and are unreliable beyond about two weeks.
+
+Full details, tables and recommendations are in the [research paper](reports/UAC_Care_Analytics_Research_Paper.pdf).
+
+## Dashboard
+
+| Editorial | Control room | Pop |
 |---|---|---|
-| Date | `date` | Reporting date |
-| Children apprehended and placed in CBP custody | `apprehended` | Daily intake |
-| Children in CBP custody | `cbp_custody` | Active CBP care load |
-| Children transferred out of CBP custody | `cbp_transferred` | Flow into HHS |
-| Children in HHS Care | `hhs_care` | Active HHS care load |
-| Children discharged from HHS Care | `hhs_discharged` | Sponsor placements |
+| ![Editorial](docs/images/dashboard-editorial.png) | ![Control room](docs/images/dashboard-control-room.png) | ![Pop](docs/images/dashboard-pop.png) |
 
-### Initial data findings (Day 2)
-- The file has 1,170 rows, but only **720 contain data**. The other 450 are empty.
-- `Children in HHS Care` is stored as text (e.g. "2,484") because of thousands separators.
-- Rows are ordered newest first, so they must be sorted for time-series work.
-- Reporting is not daily: **355 of 1,075 calendar days are missing**, and Fridays and Saturdays are almost never reported.
-- **86 rows** have transfers greater than CBP custody. These are flagged for review, not deleted.
-- Discharges never exceed HHS care.
+- **Headline that states the finding** for the chosen date range, followed by the five KPIs.
+- **Annotated load chart** with the 14-day average, the peak, and named strain and relief bands.
+- **Two tanks, three flows**: a diagram of CBP and HHS as tanks filled to their level (compared with each tank's own peak), with arrow thickness showing children per day.
+- **Calendar heatmap**: every reported day as a tile, so strain shows up as a dark block and the Sunday to Thursday reporting pattern is visible.
+- **Detail tabs**: CBP vs HHS, and net intake and backlog (including a test of whether the flows explain the headcount).
+- **Controls**: date range, quick-select buttons (each year, longest strain, longest relief), daily / weekly / monthly view, chart-layer toggles, and three switchable themes.
 
-## Planned Deliverables
-- [ ] Cleaned and validated dataset
-- [ ] Derived capacity metrics and KPIs
-- [ ] Streamlit dashboard
-- [ ] Research paper
-- [ ] Executive summary
+![Tanks and calendar](docs/images/tank-and-heatmap.png)
 
-## Project Structure
-- `data/raw/` original data (never modified)
-- `data/processed/` cleaned data
-- `notebooks/` exploration and EDA
-- `src/` reusable analysis code
-- `app/` Streamlit dashboard
-- `reports/` paper and executive summary
-- `tests/` unit tests
+## The five KPIs
 
-## Setup
-```bash
-python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+| KPI | Definition |
+|---|---|
+| Total Children Under Care | Total system load (CBP custody + HHS care) on the last reported day of the range |
+| Net Intake Pressure | Average (transfers into HHS minus discharges) per reported day |
+| Care Load Volatility Index | Standard deviation divided by mean of the 14-day window, in percent |
+| Backlog Accumulation Rate | Total net intake divided by calendar days in the range |
+| Discharge Offset Ratio | Total discharged divided by total transferred in (below 1 means discharges are not keeping up) |
+
+| | 2023 | 2024 | 2025 | Whole period |
+|---|---|---|---|---|
+| Children under care (last report) | 11,337 | 6,610 | 2,502 | 2,502 |
+| Net intake pressure (per reported day) | -131.0 | +3.4 | -12.4 | -44.7 |
+| Volatility index (%) | 2.92 | 2.23 | 2.33 | 2.48 |
+| Backlog accumulation rate (per calendar day) | -85.8 | +2.4 | -8.3 | -30.0 |
+| Discharge offset ratio | 1.83 | 0.98 | 1.75 | 1.35 |
+
+## How it works
+
+```
+Raw CSV (never edited)
+  -> rename columns -> drop 450 empty rows -> fix types ("2,484" -> 2484)
+  -> sort oldest first, check duplicates -> complete 1,075-day calendar (is_reported flag)
+  -> validation flags (anomaly report) -> derived metrics -> KPIs
+  -> Streamlit dashboard, research paper figures
 ```
 
-The raw CSV is not included in the repository. Place it in `data/raw/`
-before running the notebooks.
+Key design decisions:
 
-## Progress Log
-- **Day 1:** Repository setup, folder structure, virtual environment, README
-- **Day 2:** Loaded the dataset, inspected structure and data types, renamed columns, removed empty rows, found data quality issues (`notebooks/01_data_loading.ipynb`)
--- **Day 3:** Converted dates, sorted chronologically, found no duplicates, built a complete 1,075-day index and flagged 355 unreported days (`notebooks/02_time_index.ipynb`)
+- **Unreported days are never filled.** Only 720 of 1,075 calendar days have a report (306 of the missing days are Fridays or Saturdays). A missing snapshot and a missing flow are different problems, so averages are per *reported* day, and windows are measured in calendar days.
+- **Anomalies are flagged, not deleted.** 106 flags on 104 dates are saved in `data/processed/anomaly_report.csv` (for example, 86 reports where transfers exceed custody).
+- **Strain and relief are relative.** They mean the top and bottom quarter of the 14-day average (above 8,282 or below 2,494 children for at least 7 consecutive reports). No official capacity figure exists in the data.
+- **Every metric has a hand-checked test.**
 
-- **Day 4:** Defined validation rules (R1 to R4), flagged 106 anomalies across 104 dates, and checked how well transfers minus discharges explains HHS care changes (`notebooks/03_validation.ipynb`, `data/processed/anomaly_report.csv`)
+## Project structure
 
-- **Day 5:** Built a reusable cleaning pipeline (`src/cleaning.py`) that produces a validated 1,075-day table (`data/processed/uac_daily_clean.csv`), verified against earlier results (`notebooks/04_check_clean_data.ipynb`)
+```
+uac-care-analytics/
+├── app/
+│   ├── app.py                 # Streamlit dashboard
+│   └── style.py               # page CSS and layout helpers (per theme)
+├── data/
+│   ├── raw/                   # original CSV (never modified)
+│   └── processed/             # uac_daily_clean.csv, anomaly_report.csv
+├── docs/images/               # screenshots used in this README
+├── notebooks/                 # 01 to 12: loading, validation, metrics, trends, KPIs
+├── reports/
+│   ├── UAC_Care_Analytics_Research_Paper.pdf
+│   ├── UAC_Care_Analytics_Executive_Summary.pdf
+│   ├── make_figures.py        # rebuilds every figure in the paper
+│   └── figures/
+├── src/
+│   ├── cleaning.py            # raw CSV -> validated daily table
+│   ├── metrics.py             # load, net intake, growth, backlog, rolling, strain/relief
+│   ├── trends.py              # daily, weekly, monthly summaries
+│   ├── compare.py             # period comparisons
+│   ├── kpis.py                # the five KPIs for any date range
+│   ├── forecast.py            # exploratory forecasts and rolling-origin backtest
+│   ├── charts.py              # Plotly charts (pure functions)
+│   ├── themes.py              # the three colour themes
+│   └── pipeline.py            # builds the full analysis table in one call
+├── tests/                     # 81 automated tests
+├── .streamlit/config.toml     # base theme
+├── requirements.txt           # what the app needs
+└── requirements-dev.txt       # notebooks, tests, figures
+```
 
-- **Day 6:** Built core metrics (`src/metrics.py`): Total System Load and Net Daily Intake, with unit tests. Found that Net Daily Intake does not fully explain actual HHS care changes in 2023 and 2024 (`notebooks/05_core_metrics.ipynb`)
+## Quick start
 
-- **Day 7:** Added growth rate (gap-aware) and cumulative net intake, with tests. Showed that the mismatch between net intake and actual HHS change is concentrated in 2023 (`notebooks/06_growth_and_cumulative.ipynb`)
+```bash
+git clone https://github.com/Preetham-18/uac-care-analytics.git
+cd uac-care-analytics
 
-- **Day 8:** Built the Backlog Indicator two ways (positive net intake streaks and rising HHS care streaks), compared them, and tested threshold sensitivity (`notebooks/07_backlog.ipynb`)
+python -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt
 
-- **Day 9:** Built daily, weekly (Sun-Sat) and monthly trend summaries using per-reported-day averages (`src/trends.py`, `notebooks/08_trends.ipynb`). Peak month Dec 2023, lowest Aug 2025
+python -m src.cleaning            # builds data/processed/uac_daily_clean.csv
+streamlit run app/app.py          # opens the dashboard at http://localhost:8501
+```
 
-- - **Day 10:** Added 7- and 14-day rolling averages (calendar windows) and the Care Load Volatility Index (std/mean, %). Stability improved each year; the most volatile period was Feb 2025 (`notebooks/09_rolling_volatility.ipynb`)
+Run the dashboard from the project root so the theme file `.streamlit/config.toml` is found.
 
-- **Day 11:** Detected sustained strain (above the 75th percentile) and relief (below the 25th percentile) windows from the 14-day average load. Main strain period: Aug 2023 to Jan 2024; relief from late Feb 2025 (`notebooks/10_strain_relief.ipynb`)
+## Data
 
-- **Day 12:** Compared the early and late halves of the timeline and each year (`src/compare.py`), and compared CBP with HHS. Average load fell 55% between halves; CBP is ~2.5% of total but twice as variable (`notebooks/11_compare.ipynb`)
+The dataset (`HHS_Unaccompanied_Alien_Children_Program.csv`) holds daily reporting from 12 Jan 2023 to 21 Dec 2025 and was supplied with the internship project brief.
 
-- **Day 13:** Built the five KPIs (`src/kpis.py`): Total Children Under Care, Net Intake Pressure, Volatility Index, Backlog Accumulation Rate, Discharge Offset Ratio, for any date range, with tests (`notebooks/12_kpis.ipynb`)
+| Column | Meaning |
+|---|---|
+| Date | Reporting date |
+| Children apprehended and placed in CBP custody | Daily intake (flow) |
+| Children in CBP custody | Active CBP load (stock) |
+| Children transferred out of CBP custody | Movement into HHS (flow) |
+| Children in HHS Care | Active HHS load (stock) |
+| Children discharged from HHS Care | Sponsor placements (flow) |
 
-- **Day 14:** Streamlit dashboard v1 (`app/app.py`): date range selector, five KPI cards, and a first load chart. Added `src/pipeline.py` to build the full dataset in one call
+Place the raw file in `data/raw/` before running `python -m src.cleaning`. The data was used as supplied and was not independently verified against official publications.
 
-- **Day 15:** Redesigned the dashboard: custom theme, banner, styled KPI cards, three tabs, interactive Plotly charts with strain and relief bands (`app/style.py`, `src/charts.py`, `.streamlit/config.toml`)
+## Tests
 
-- **Day 16:** Interactive dashboard: quick-select date presets, Daily/Weekly/Monthly view, chart layer toggles, and a Net intake and backlog tab with a flows-vs-actual comparison
+```bash
+python -m pytest -q tests
+```
+
+The suite covers cleaning, each metric (with hand-calculated examples such as 500 + 4,000 = 4,500), edge cases (empty ranges, division by zero, unreported days), KPIs, charts, themes, and forecasting, including a check that forecasts never use future data.
+
+## Limitations
+
+- Strain and relief are relative to 2023 to 2025, not to an official capacity.
+- Flows on unreported days are unknown, and in 2023 the reported flows do not reconcile with the headcount.
+- Three years contain few regime changes, so thresholds and forecasts generalise only weakly.
+- The data has no facility, age, nationality or policy information, so the analysis describes what happened and cannot say why.
+
+## Tech stack
+
+Python, pandas, NumPy, Plotly, Streamlit, Matplotlib (paper figures), pytest, Jupyter, Git and GitHub.
+
+<details>
+<summary><b>20-day build log</b></summary>
+
+| Day | What was built |
+|---|---|
+| 1 | Repository, folder structure, virtual environment |
+| 2 | Loaded and inspected the data, renamed columns |
+| 3 | Real dates, sorting, complete 1,075-day calendar, gap analysis |
+| 4 | Validation rules and anomaly report |
+| 5 | Reusable cleaning pipeline and processed dataset |
+| 6 | Total system load and net daily intake |
+| 7 | Growth rate and cumulative net intake, flow reconciliation |
+| 8 | Backlog indicators (two definitions) |
+| 9 | Daily, weekly and monthly trends |
+| 10 | Rolling averages and the Care Load Volatility Index |
+| 11 | Strain and relief window detection |
+| 12 | Early vs late comparison, CBP vs HHS |
+| 13 | The five KPIs |
+| 14 to 16 | Streamlit dashboard: date range, KPI cards, charts, quick select, time view, backlog tab |
+| 17 | Story-first redesign: annotated chart, two-tanks diagram, calendar heatmap |
+| After | Three switchable themes, exploratory forecasting backtest, research paper, executive summary |
+
+</details>
+
+## Author
+
+**Preetham K P**, Data Analytics Intern, Unified Mentor Pvt. Ltd.
+
+## License
+
+Released under the [MIT License](LICENSE).

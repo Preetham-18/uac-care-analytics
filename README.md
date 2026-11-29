@@ -10,7 +10,7 @@ Built as Project 1 of the Unified Mentor data analytics internship.
 
 | | |
 |---|---|
-| **Live dashboard** | [uac-care-dashboard.app]((https://uac-care-dashboard.streamlit.app/))  |
+| **Live dashboard** | [uac-care-dashboard.app](([https://uac-care-dashboard.streamlit.app/]([url](https://uac-care-dashboard.streamlit.app/))))  |
 | **Research paper** | [reports/UAC_Care_Analytics_Research_Paper.pdf](reports/UAC_Care_Analytics_Research_Paper.pdf) |
 | **Executive summary** | [reports/UAC_Care_Analytics_Executive_Summary.pdf](reports/UAC_Care_Analytics_Executive_Summary.pdf) |
 

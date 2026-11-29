@@ -197,7 +197,7 @@ Python, pandas, NumPy, Plotly, Streamlit, Matplotlib (paper figures), pytest, Ju
 
 ## Author
 
-**Preetham K P**, Data Analytics Intern, Unified Mentor Pvt. Ltd.
+**Preetham K P**, Machine Learning Intern, Unified Mentor Pvt. Ltd.
 
 ## License
 
